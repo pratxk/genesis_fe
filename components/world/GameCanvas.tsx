@@ -92,13 +92,12 @@ export default function GameCanvas({ world, onTalk }: GameCanvasProps) {
             fontSize: "32px", color: "#4ade80", backgroundColor: "#000000aa",
             padding: { x: 16, y: 8 },
           }).setOrigin(0.5).setDepth(20).setVisible(false);
-          this.cameras.main.ignore(winText);
-          const uiCam = this.cameras.add(0, 0, canvasW, canvasH);
-          uiCam.setScroll(0, 0);
-          uiCam.ignore(this.children.list.filter((c) => c !== winText));
-          // make winText layer work: use fixed camera trick
-          winText.setScrollFactor(0).setPosition(canvasW / 2, canvasH / 2);
+          // Screen-fixed banner: scrollFactor 0 keeps it centered as the camera
+          // follows the player; depth 20 draws it above everything. (Single
+          // camera — avoids a fragile two-camera ignore-list snapshot.)
+          winText.setScrollFactor(0);
 
+          let lastAdjacentNpc: string | null = null;
           const movePlayer = (dx: number, dy: number) => {
             const nx = player.tileX + dx;
             const ny = player.tileY + dy;
@@ -113,13 +112,17 @@ export default function GameCanvas({ world, onTalk }: GameCanvasProps) {
               winText.setVisible(true);
             }
 
-            // Check NPC adjacency
-            for (const npc of w.npcs) {
+            // Check NPC adjacency — fire once per approach, not every step.
+            const adjacent = w.npcs.find((npc) => {
               const adjDx = Math.abs(npc.x - nx);
               const adjDy = Math.abs(npc.y - ny);
-              if ((adjDx === 1 && adjDy === 0) || (adjDx === 0 && adjDy === 1)) {
-                onTalkRef.current(npc);
-              }
+              return (adjDx === 1 && adjDy === 0) || (adjDx === 0 && adjDy === 1);
+            });
+            if (adjacent && adjacent.id !== lastAdjacentNpc) {
+              lastAdjacentNpc = adjacent.id;
+              onTalkRef.current(adjacent);
+            } else if (!adjacent) {
+              lastAdjacentNpc = null;
             }
           };
 
