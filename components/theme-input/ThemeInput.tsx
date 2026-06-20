@@ -1,17 +1,37 @@
 "use client";
 
+/**
+ * ThemeInput — controlled form for entering a world-generation theme.
+ *
+ * Trims whitespace and guards against empty submissions before delegating
+ * to the parent via `onSubmit`. Disables the field and button while the
+ * parent is already generating a world.
+ */
+
 interface ThemeInputProps {
+  /** Called with the trimmed theme string when the form is submitted. */
   onSubmit: (theme: string) => void;
+  /** When true, the input and button are disabled. */
   loading: boolean;
 }
 
+/**
+ * Renders a labeled text input and a submit button for entering a theme.
+ *
+ * @param onSubmit - Callback invoked with the non-empty, trimmed theme value.
+ * @param loading  - Disables the form while a world is being generated.
+ */
 export default function ThemeInput({ onSubmit, loading }: ThemeInputProps) {
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  /** Extracts the theme value from the form and calls `onSubmit`. */
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
+
     const form = e.currentTarget;
     const data = new FormData(form);
     const theme = (data.get("theme") as string).trim();
+
     if (!theme) return;
+
     onSubmit(theme);
   };
 
@@ -20,6 +40,7 @@ export default function ThemeInput({ onSubmit, loading }: ThemeInputProps) {
       <label htmlFor="theme-input" className="text-sm font-medium text-ink-muted">
         Enter a world theme
       </label>
+
       <div className="flex gap-2">
         <input
           id="theme-input"
@@ -30,6 +51,7 @@ export default function ThemeInput({ onSubmit, loading }: ThemeInputProps) {
           className="flex-1 rounded-md border border-ink-muted bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
           autoComplete="off"
         />
+
         <button
           type="submit"
           disabled={loading}
