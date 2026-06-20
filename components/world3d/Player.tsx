@@ -4,8 +4,11 @@
  * Player — the player mesh, WASD movement, tile collision, and NPC proximity.
  *
  * - Starts at `world.spawn` and moves at MOVE_SPEED u/s on X/Z.
- * - Collision: candidate position is rejected if the target tile is a wall
- *   or out-of-bounds (`isWall`).
+ * - Movement is camera-relative: forward (W) = the camera's look direction
+ *   projected on the XZ plane. `camDirRef` (written by CameraRig each frame)
+ *   carries the normalised XZ forward vector so that the direction is always
+ *   in sync with PointerLockControls look direction.
+ * - Collision: candidate position is rejected per-axis to allow wall-sliding.
  * - Win: when the player enters the objective tile, `onWin()` is called once.
  * - NPC proximity: when the player moves within NPC_PROXIMITY of an NPC,
  *   `onTalk(npc)` fires once per approach (resets when the player leaves).
@@ -24,6 +27,7 @@ import { useKeyboard } from "./useKeyboard";
 const PLAYER_RADIUS = 0.2;
 const PLAYER_HEIGHT = 0.7;
 
+/** Props for Player. */
 interface PlayerProps {
   /** The world for spawn, tiles, objective, and NPCs. */
   world: World;
@@ -36,17 +40,28 @@ interface PlayerProps {
    * This component writes to it every frame.
    */
   posRef: MutableRefObject<THREE.Vector3>;
+  /**
+   * Camera forward direction on the XZ plane (normalised, length ≈ 1).
+   * Written by CameraRig each frame from camera.getWorldDirection().
+   * Forward (W) moves along this vector; right (D) moves perpendicular to it.
+   */
+  camDirRef: MutableRefObject<THREE.Vector3>;
 }
 
+/** Scratch vectors reused each frame to avoid per-frame allocations. */
+const _right = new THREE.Vector3();
+const _up    = new THREE.Vector3(0, 1, 0);
+
 /**
- * Renders the player capsule and drives movement via useFrame.
+ * Renders the player capsule and drives camera-relative movement via useFrame.
  *
- * @param world  - World definition.
- * @param onWin  - Win callback (fires once on objective reach).
- * @param onTalk - NPC approach callback.
- * @param posRef - Shared ref for CameraRig to read player position.
+ * @param world     - World definition.
+ * @param onWin     - Win callback (fires once on objective reach).
+ * @param onTalk    - NPC approach callback.
+ * @param posRef    - Shared ref for CameraRig to read player position.
+ * @param camDirRef - Shared ref for camera forward direction (camera-relative movement).
  */
-export default function Player({ world, onWin, onTalk, posRef }: PlayerProps) {
+export default function Player({ world, onWin, onTalk, posRef, camDirRef }: PlayerProps) {
   const keys = useKeyboard();
   const meshRef = useRef<Mesh>(null);
 
@@ -54,21 +69,31 @@ export default function Player({ world, onWin, onTalk, posRef }: PlayerProps) {
   const pos = useRef(new THREE.Vector3(sx, PLAYER_HEIGHT / 2, sz));
 
   const hasWon = useRef(false);
+
   // Maps npc.id -> whether the player is currently inside the proximity zone.
   const npcNear = useRef<Record<string, boolean>>({});
 
   useFrame((_, delta) => {
     const k = keys.current;
     const speed = MOVE_SPEED * delta;
+
+    // Camera forward on XZ (set by CameraRig); right = forward × world-up cross.
+    const fwd = camDirRef.current;
+    _right.crossVectors(fwd, _up).normalize();
+
+    let dx = 0;
+    let dz = 0;
+
+    if (k.forward)  { dx += fwd.x * speed;    dz += fwd.z * speed; }
+    if (k.backward) { dx -= fwd.x * speed;    dz -= fwd.z * speed; }
+    if (k.right)    { dx += _right.x * speed; dz += _right.z * speed; }
+    if (k.left)     { dx -= _right.x * speed; dz -= _right.z * speed; }
+
     let { x, z } = pos.current;
+    x += dx;
+    z += dz;
 
-    // Compute movement axes; for simplicity use world axes (not camera-relative).
-    if (k.forward)  z -= speed;
-    if (k.backward) z += speed;
-    if (k.left)     x -= speed;
-    if (k.right)    x += speed;
-
-    // Collision check — reject axis independently to allow wall-sliding.
+    // Collision check — reject each axis independently to allow wall-sliding.
     const newX = isWall(x, pos.current.z, world.tiles) ? pos.current.x : x;
     const newZ = isWall(newX, z, world.tiles) ? pos.current.z : z;
 
@@ -97,9 +122,9 @@ export default function Player({ world, onWin, onTalk, posRef }: PlayerProps) {
     // NPC proximity — fire onTalk once per approach; reset when far.
     for (const npc of world.npcs) {
       const [nx, , nz] = tileToWorld(npc.x, npc.y, 0);
-      const dx = newX - nx;
-      const dz = newZ - nz;
-      const dist = Math.sqrt(dx * dx + dz * dz);
+      const ddx = newX - nx;
+      const ddz = newZ - nz;
+      const dist = Math.sqrt(ddx * ddx + ddz * ddz);
       const wasNear = npcNear.current[npc.id] ?? false;
 
       if (dist < NPC_PROXIMITY && !wasNear) {

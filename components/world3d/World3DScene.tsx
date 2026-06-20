@@ -4,10 +4,13 @@
  * World3DScene — the top-level R3F Canvas host for the 3D world.
  *
  * This component owns:
- *  - The <Canvas> with ambient + directional lighting.
+ *  - The <Canvas> with shadow rendering enabled.
+ *  - Lights (ambient, hemisphere, directional, point) + fog via Lights.
  *  - Floor, Walls, Markers, Player, and CameraRig sub-components.
  *  - Texture loading (sequential, non-blocking via useEffect).
- *  - The shared `playerPosRef` that bridges Player → CameraRig.
+ *  - Shared refs:
+ *      `playerPosRef` — Player writes; CameraRig reads (for follow-cam).
+ *      `camDirRef`    — CameraRig writes; Player reads (camera-relative movement).
  *
  * Must remain `"use client"` and must ONLY be imported via next/dynamic
  * with `{ ssr: false }` — three.js requires browser globals.
@@ -24,7 +27,9 @@ import Walls from "./Walls";
 import Markers from "./Markers";
 import Player from "./Player";
 import CameraRig from "./CameraRig";
+import Lights from "./Lights";
 
+/** Props for World3DScene. */
 interface World3DSceneProps {
   /** The fully-loaded world to render. */
   world: World;
@@ -52,8 +57,12 @@ export default function World3DScene({
 }: World3DSceneProps) {
   const [textures, setTextures] = useState<WorldTextures>({});
 
-  // Shared ref: Player writes its position; CameraRig reads it every frame.
+  // Player writes position here; CameraRig reads it for follow-cam.
   const playerPosRef = useRef<THREE.Vector3>(new THREE.Vector3());
+
+  // CameraRig writes camera forward direction (XZ, normalised) here;
+  // Player reads it for camera-relative WASD movement.
+  const camDirRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, -1));
 
   // Initial camera position above the spawn tile.
   const [spawnX, , spawnZ] = tileToWorld(world.spawn.x, world.spawn.y, 0);
@@ -74,28 +83,23 @@ export default function World3DScene({
       }}
       style={{ width: "100%", height: "100%" }}
     >
-      {/* Lighting */}
-      <ambientLight intensity={0.5} />
-      <directionalLight
-        position={[10, 20, 10]}
-        intensity={1.2}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-      />
+      {/* Atmosphere: background, fog, and full light rig */}
+      <Lights world={world} />
 
       {/* World geometry */}
       <Floor world={world} texture={textures.floor} />
       <Walls world={world} texture={textures.wall} />
       <Markers world={world} onTalk={onTalk} />
 
-      {/* Player + camera */}
+      {/* Player + camera — camDirRef bridges camera-relative movement */}
       <Player
         world={world}
         onWin={onWin}
         onTalk={onTalk}
         posRef={playerPosRef}
+        camDirRef={camDirRef}
       />
-      <CameraRig mode={mode} playerPosRef={playerPosRef} />
+      <CameraRig mode={mode} playerPosRef={playerPosRef} camDirRef={camDirRef} />
     </Canvas>
   );
 }
