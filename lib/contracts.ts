@@ -29,3 +29,18 @@ export type SSEv2 =
   | { type: "graph_init"; topology: Topology; seq?: number }
   | { type: "done"; seq?: number }
   | { type: "error"; message: string; seq?: number };
+
+// World contract types (P2) — mirrors backend app/schemas/world.py exactly
+export interface Palette { floor: string; wall: string; accent: string; player: string; objective: string; npc: string; entity: string; }
+export interface Grid { width: number; height: number; }
+export interface Pos { x: number; y: number; }
+export interface Objective { x: number; y: number; label: string; }
+export interface Entity { id: string; kind: string; x: number; y: number; label: string; }
+export interface NPC { id: string; name: string; role: string; x: number; y: number; persona: string; greeting: string; }
+export interface GenReport { model: string; tokens: number; ms: number; reachable: boolean; }
+export interface World {
+  id: string; theme: string; seed: number; title: string; mood: string;
+  palette: Palette; grid: Grid; tiles: number[][];
+  spawn: Pos; objective: Objective; entities: Entity[]; npcs: NPC[]; report: GenReport;
+}
+export interface CreateWorldRequest { theme: string; seed?: number | null; }

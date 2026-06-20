@@ -1,0 +1,44 @@
+{
+  "id": "fixture-world-001",
+  "theme": "demo dungeon",
+  "seed": 42,
+  "title": "The Demo Dungeon",
+  "mood": "dark, mysterious",
+  "grid": { "width": 12, "height": 8 },
+  "tiles": [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  ],
+  "spawn": { "x": 1, "y": 1 },
+  "objective": { "x": 10, "y": 6, "label": "Reach the exit" },
+  "palette": {
+    "floor": "#1b2733",
+    "wall": "#0c151d",
+    "accent": "#6ea8fe",
+    "player": "#ffd166",
+    "objective": "#4ade80",
+    "npc": "#f78fb3",
+    "entity": "#9aa3b2"
+  },
+  "entities": [
+    { "id": "e1", "kind": "terminal", "x": 5, "y": 4, "label": "Maintenance terminal" }
+  ],
+  "npcs": [
+    {
+      "id": "n1",
+      "name": "Unit 7",
+      "role": "janitor",
+      "x": 3,
+      "y": 3,
+      "persona": "A diligent cleaning unit who has seen better days.",
+      "greeting": "Hey there, be careful — the floors are still wet."
+    }
+  ],
+  "report": { "model": "fallback", "tokens": 0, "ms": 0, "reachable": true }
+}
