@@ -18,12 +18,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
+import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 import type { World, NPC } from "@/lib/contracts";
 import { tileToWorld } from "./grid3d";
 import { loadWorldTextures, type WorldTextures } from "./textures3d";
 import Ground from "./Ground";
 import Buildings from "./Buildings";
+import Streets from "./Streets";
+import Props from "./Props";
 import Markers from "./Markers";
 import Player from "./Player";
 import CameraRig from "./CameraRig";
@@ -90,9 +93,13 @@ export default function World3DScene({
       {/* Atmosphere: Sky, fog, and full light rig */}
       <Lights world={world} />
 
-      {/* World geometry: ground plane + instanced buildings */}
+      {/* World geometry: ground plane + cobblestone streets + instanced buildings */}
       <Ground world={world} texture={textures.floor} />
+      <Streets world={world} />
       <Buildings world={world} />
+
+      {/* Decorative props: trees, lamp posts, market stalls */}
+      <Props world={world} />
 
       {/* Markers: objective beacon, entity crates, NPC figures */}
       <Markers world={world} onTalk={onTalk} />
@@ -106,6 +113,19 @@ export default function World3DScene({
         camDirRef={camDirRef}
       />
       <CameraRig mode={mode} playerPosRef={playerPosRef} camDirRef={camDirRef} />
+
+      {/* Soft contact-shadow AO at ground level — cheap, reliable "ambient occlusion"
+          feel where buildings/props meet the street (replaces the N8AO pass that
+          washed the scene out). */}
+      <ContactShadows
+        position={[spawnX, 0.05, spawnZ]}
+        scale={120}
+        resolution={1024}
+        far={6}
+        blur={2.5}
+        opacity={0.5}
+        color="#1a1208"
+      />
     </Canvas>
   );
 }

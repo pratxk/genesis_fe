@@ -16,6 +16,7 @@ import { useRef, useMemo, useEffect } from "react";
 import * as THREE from "three";
 import type { World } from "@/lib/contracts";
 import { tileToWorld, buildingHeight, tileHash } from "./grid3d";
+import { makeWindowTexture, type WindowTexturePair } from "./windowTexture";
 
 /** Props for the Buildings component. */
 interface BuildingsProps {
@@ -83,6 +84,19 @@ function applyInstance(
 export default function Buildings({ world }: BuildingsProps) {
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const roofRef = useRef<THREE.InstancedMesh>(null);
+
+  /** Window texture pair — generated once on the client, disposed on unmount. */
+  const winTex = useMemo<WindowTexturePair | null>(() => {
+    if (typeof document === "undefined") return null;
+    return makeWindowTexture();
+  }, []);
+
+  /** Dispose window textures when the component unmounts. */
+  useEffect(() => {
+    return () => {
+      winTex?.dispose();
+    };
+  }, [winTex]);
 
   /** Collect all building tile descriptors once; tiles are immutable per world. */
   const buildings = useMemo(() => {
@@ -172,9 +186,14 @@ export default function Buildings({ world }: BuildingsProps) {
         {/* Unit box — scaled per-instance via matrix */}
         <boxGeometry args={[1, 1, 1]} />
         {/* NO vertexColors: instanceColor (setColorAt) applies automatically. Enabling
-            vertexColors would make Three read a missing geometry color attr -> black. */}
+            vertexColors would make Three read a missing geometry color attr -> black.
+            map * instanceColor tints the window texture per building. */}
         <meshStandardMaterial
           color="#ffffff"
+          map={winTex?.map ?? undefined}
+          emissiveMap={winTex?.emissiveMap ?? undefined}
+          emissive="#ffd27f"
+          emissiveIntensity={0.25}
           roughness={0.85}
           metalness={0.05}
         />
