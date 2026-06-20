@@ -131,7 +131,11 @@ export default function Home() {
         </div>
       )}
 
-      <DialogueOverlay npc={activeNpc} onClose={() => setActiveNpc(null)} />
+      <DialogueOverlay
+        worldId={world?.id ?? ""}
+        npc={activeNpc}
+        onClose={() => setActiveNpc(null)}
+      />
     </main>
   );
 }
