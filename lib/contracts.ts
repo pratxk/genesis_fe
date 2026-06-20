@@ -109,7 +109,62 @@ export interface World {
   entities: Entity[];
   npcs: NPC[];
   report: GenReport;
+  /** AI-generated art assets for P3 texture rendering. Absent on older worlds. */
+  assets?: Assets | null;
 }
 
 /** Request body for the POST /worlds endpoint. */
 export interface CreateWorldRequest { theme: string; seed?: number | null; }
+
+// ---------------------------------------------------------------------------
+// P3 — AI-generated asset manifest (optional on World)
+// ---------------------------------------------------------------------------
+
+/**
+ * AI-generated image URLs for a world's visual theme.
+ * Produced by the backend via Pollinations; all fields are present when the
+ * `assets` object itself is non-null.
+ */
+export interface Assets {
+  /** Prompt description used to derive every image in this set. */
+  style: string;
+  /** Seamless floor-tile image URL (64×64). */
+  floor: string;
+  /** Seamless wall-tile image URL (64×64). */
+  wall: string;
+  /** Top-down player sprite URL (64×64). */
+  player: string;
+  /** Top-down NPC sprite URL (64×64). */
+  npc: string;
+  /** Ambient backdrop image URL (512×512). */
+  background: string;
+}
+
+// ---------------------------------------------------------------------------
+// P4 — NPC conversation request / response
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `POST /worlds/{worldId}/npc/{npcId}/say`.
+ */
+export interface SayRequest {
+  /** The player's message to the NPC. */
+  message: string;
+}
+
+/**
+ * Response body for `POST /worlds/{worldId}/npc/{npcId}/say`.
+ * All fields except `thought` are always present; `thought` may be null.
+ */
+export interface SayResponse {
+  /** The NPC's in-character reply. */
+  npc_id: string;
+  /** The NPC's in-character reply text. */
+  reply: string;
+  /** Optional short first-person reasoning line (may be null). */
+  thought: string | null;
+  /** Model id used to generate the reply, or `"fallback"`. */
+  model: string;
+  /** Memory snippets retrieved to inform the reply (may be empty). */
+  memory_used: string[];
+}

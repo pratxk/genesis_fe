@@ -1,8 +1,10 @@
 /**
  * Builds the Phaser scene config object for the World scene.
  *
+ * `preload()` queues AI texture URLs when `world.assets` is present.
  * `create()` wires up the full scene: tile rendering, player placement,
  * camera follow, win banner, keyboard input, and NPC adjacency checks.
+ *
  * Phaser types are imported at the top-level as `type` (erased at runtime)
  * so this module stays SSR-safe — Phaser itself is never executed here,
  * only the runtime Phaser namespace passed in from `buildGame` is used.
@@ -12,10 +14,11 @@ import type Phaser from "phaser";
 import type { MutableRefObject } from "react";
 import type { World, NPC } from "@/lib/contracts";
 import { DEPTH } from "./constants";
-import { drawTiles, drawObjective, drawEntities, drawNpcs } from "./renderMap";
+import { drawTiles, drawObjective, drawEntities, drawNpcs, drawBackground } from "./renderMap";
 import { createPlayer, movePlayer } from "./player";
 import { setupInput } from "./input";
 import { checkNpcAdjacency } from "./npcAdjacency";
+import { queueTextureLoads, trackLoadErrors } from "./textureLoader";
 
 /**
  * Returns a Phaser scene configuration that, when started, builds and runs
@@ -35,14 +38,31 @@ export function buildWorldScene(
   canvasW: number,
   canvasH: number,
 ): Phaser.Types.Scenes.SceneType {
+  /** Tracks texture keys that fail during preload so create() can fall back. */
+  let failedTextures: Set<string> = new Set();
+
   return {
     key: "World",
+
+    preload(this: Phaser.Scene) {
+      if (!world.assets) return;
+
+      // Track load errors before queuing so the listener is registered first.
+      failedTextures = trackLoadErrors(this);
+      queueTextureLoads(this, world.assets);
+    },
+
     create(this: Phaser.Scene) {
+      // Draw optional ambient background at lowest depth.
+      if (world.assets) {
+        drawBackground(this, canvasW, canvasH, failedTextures);
+      }
+
       // Draw all map layers in z-order: tiles → objective → entities → NPCs.
-      drawTiles(this, world);
+      drawTiles(this, world, failedTextures);
       drawObjective(this, world);
       drawEntities(this, world);
-      drawNpcs(this, world, onTalkRef);
+      drawNpcs(this, world, onTalkRef, failedTextures);
 
       // Place player and configure camera.
       const player = createPlayer(this, world, canvasW, canvasH);
