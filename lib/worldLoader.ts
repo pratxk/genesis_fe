@@ -21,9 +21,16 @@ export function parseWorld(data: unknown): World {
   const w = data as World;
 
   if (!w || typeof w !== "object") throw new Error("world: not an object");
-  if (!w.grid || w.tiles?.length !== w.grid.height) throw new Error("world: tiles/height mismatch");
-  if (w.tiles.some((row) => row.length !== w.grid.width)) throw new Error("world: row width mismatch");
   if (!w.spawn || !w.objective || !w.palette) throw new Error("world: missing core fields");
+
+  const isV2 = Boolean(w.biome && w.terrain);
+
+  if (!isV2) {
+    // v1 validation: tiles must match grid dimensions exactly.
+    if (!w.grid || !w.tiles || w.tiles.length !== w.grid.height) throw new Error("world: tiles/height mismatch");
+    const gridWidth = w.grid.width;
+    if (w.tiles.some((row) => row.length !== gridWidth)) throw new Error("world: row width mismatch");
+  }
 
   return w;
 }

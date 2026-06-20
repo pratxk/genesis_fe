@@ -5,13 +5,17 @@
  *
  * Provides a bright, readable look using:
  *  - drei Sky (procedural, no CDN/HDRI) for a real daylight background.
- *  - Light fog, far and blue-tinted, for atmospheric depth without muddiness.
+ *  - Light fog, far and blue-tinted (or palette.sky), for atmospheric depth.
  *  - AmbientLight for gentle fill (intensity 0.5).
  *  - HemisphereLight sky/ground pair for colour-correct indirect light.
  *  - A strong DirectionalLight "sun" with a 2 048×2 048 shadow map.
  *
  * NOTE: do NOT use <Environment preset=...> — it fetches an HDRI over the
  * network and breaks offline use. HemisphereLight + DirectionalLight is enough.
+ *
+ * Spawn handling:
+ *  - v1 worlds (no biome): spawn.x/y are tile coords → converted via tileToWorld.
+ *  - v2 worlds (biome set): spawn.x/z (or spawn.y as fallback for z) are world floats.
  */
 
 import { useThree } from "@react-three/fiber";
@@ -33,25 +37,48 @@ const SUN_POSITION: [number, number, number] = [10, 20, 10];
 /** Shadow camera half-extent; covers a 40×40 u area (sufficient for 60×36 grids). */
 const SHADOW_HALF = 22;
 
+/** Default fog color used when palette.sky is not provided. */
+const DEFAULT_FOG_COLOR = "#c8d8f0";
+
+/**
+ * Resolves spawn world-space X and Z coordinates for both v1 (tile) and v2 (float) worlds.
+ *
+ * @param world - World definition containing spawn and optional biome marker.
+ * @returns Tuple of [worldX, worldZ].
+ */
+function resolveSpawnPosition(world: World): [number, number] {
+  if (world.biome != null) {
+    // v2: spawn.x and spawn.z are direct world-space floats.
+    // spawn.z may be absent on older v2 data; fall back to spawn.y.
+    const wx = world.spawn.x;
+    const wz = world.spawn.z ?? world.spawn.y;
+    return [wx, wz];
+  }
+  // v1: spawn.x/y are tile coordinates.
+  const [tx, , tz] = tileToWorld(world.spawn.x, world.spawn.y, 0);
+  return [tx, tz];
+}
+
 /**
  * Sets up scene fog and renders the complete daytime lighting rig.
  *
- * @param world - World definition (spawn position for accent light).
+ * @param world - World definition (spawn position for accent light, palette for fog color).
  */
 export default function Lights({ world }: LightsProps) {
   const { scene } = useThree();
+  const fogColor = world.palette.sky ?? DEFAULT_FOG_COLOR;
 
-  // Light, blue-tinted fog — far enough that the skyline is always visible.
+  // Light fog — far enough that the skyline is always visible.
   useEffect(() => {
-    scene.fog = new THREE.Fog("#c8d8f0", 30, 120);
+    scene.fog = new THREE.Fog(fogColor, 30, 120);
     scene.background = null; // Sky component sets the background via shader.
 
     return () => {
       scene.fog = null;
     };
-  }, [scene]);
+  }, [scene, fogColor]);
 
-  const [spawnX, , spawnZ] = tileToWorld(world.spawn.x, world.spawn.y, 0);
+  const [spawnX, spawnZ] = resolveSpawnPosition(world);
 
   return (
     <>

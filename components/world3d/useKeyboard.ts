@@ -14,6 +14,10 @@ export interface KeyState {
   backward: boolean; // S or ArrowDown
   left: boolean;     // A or ArrowLeft
   right: boolean;    // D or ArrowRight
+  /** Shift held — player runs at 2x speed. */
+  run: boolean;
+  /** Space pressed — player jumps. */
+  jump: boolean;
 }
 
 const INITIAL: KeyState = {
@@ -21,6 +25,8 @@ const INITIAL: KeyState = {
   backward: false,
   left: false,
   right: false,
+  run: false,
+  jump: false,
 };
 
 /** Mapping from KeyboardEvent.code to a KeyState property. */
@@ -33,6 +39,9 @@ const KEY_MAP: Record<string, keyof KeyState> = {
   ArrowLeft: "left",
   KeyD: "right",
   ArrowRight: "right",
+  ShiftLeft: "run",
+  ShiftRight: "run",
+  Space: "jump",
 };
 
 /**

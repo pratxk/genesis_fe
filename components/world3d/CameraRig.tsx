@@ -4,7 +4,7 @@
  * CameraRig — first-person or third-person camera driven by a `mode` prop.
  *
  * First-person (mode="first"):
- *   Camera is positioned at the player's eye height (EYE_H).
+ *   Camera is positioned at the player's eye height (posRef.y + FP_EYE_OFFSET).
  *   Mouse-look is provided by drei's PointerLockControls.
  *   The camera's world-forward direction (XZ, normalised) is written into
  *   `camDirRef` each frame so Player can move camera-relative.
@@ -23,7 +23,8 @@ import {
 import { useThree, useFrame } from "@react-three/fiber";
 import { PointerLockControls } from "@react-three/drei";
 import * as THREE from "three";
-import { EYE_H } from "./grid3d";
+/** Eye-height offset above the player capsule center for first-person view. */
+const FP_EYE_OFFSET = 0.4;
 
 /** Runtime shape of the drei PointerLockControls instance (subset we use). */
 interface PLCHandle {
@@ -89,10 +90,16 @@ export default function CameraRig({ mode, playerPosRef, camDirRef }: CameraRigPr
     if (!pos) return;
 
     if (mode === "first") {
-      // Keep camera at eye height at the player's XZ position.
+      // Keep camera at eye height (capsule center + offset) at the player's XZ.
       camera.position.x = pos.x;
-      camera.position.y = EYE_H;
+      camera.position.y = pos.y + FP_EYE_OFFSET;
       camera.position.z = pos.z;
+
+      // Tighten near plane to avoid clipping in close quarters.
+      if (camera.near !== 0.05) {
+        camera.near = 0.05;
+        camera.updateProjectionMatrix();
+      }
 
       // Extract camera forward direction and project onto XZ plane.
       camera.getWorldDirection(_dir);
@@ -113,7 +120,7 @@ export default function CameraRig({ mode, playerPosRef, camDirRef }: CameraRigPr
         pos.z + TP_OFFSET.z,
       );
       camera.position.lerp(target, TP_LERP);
-      camera.lookAt(pos.x, pos.y + 0.5, pos.z);
+      camera.lookAt(pos.x, pos.y + 0.8, pos.z);
 
       // World-forward so Player defaults to world-axis movement.
       camDirRef.current.set(0, 0, -1);
