@@ -1,8 +1,8 @@
 /**
- * grid3d — 3D coordinate constants and tile-to-world mapping.
+ * grid3d — 3D coordinate constants, tile-to-world mapping, and hash utilities.
  *
  * All 3D modules MUST import constants from here so the coordinate
- * system stays consistent across Floor, Walls, Player, Markers, etc.
+ * system stays consistent across Ground, Buildings, Player, Markers, etc.
  *
  * Convention: tile (x, y) maps to world (x + 0.5, h, y + 0.5).
  * X/Z is the horizontal plane; Y is up.
@@ -11,8 +11,14 @@
 /** Side length of one tile in world units. */
 export const TILE = 1;
 
-/** Height of extruded wall boxes in world units. */
-export const WALL_H = 1.4;
+/** Minimum building height in world units (base of the skyline range). */
+export const BUILDING_H_MIN = 1.6;
+
+/** Height increment per step for deterministic building variation. */
+export const BUILDING_H_STEP = 0.6;
+
+/** Number of discrete height levels for buildings. */
+export const BUILDING_H_LEVELS = 5;
 
 /** Eye height above the floor for first-person camera. */
 export const EYE_H = 0.9;
@@ -22,6 +28,35 @@ export const MOVE_SPEED = 3;
 
 /** NPC proximity radius (world units) that triggers auto-talk. */
 export const NPC_PROXIMITY = 1.4;
+
+/**
+ * Fast deterministic integer hash of two tile coordinates.
+ * Produces a stable, unsigned 32-bit-like integer for any (col, row) pair.
+ * Used to seed per-building height / colour variation without RNG.
+ *
+ * @param col - Tile column index.
+ * @param row - Tile row index.
+ * @returns A non-negative integer hash value.
+ */
+export function tileHash(col: number, row: number): number {
+  // Wang-hash inspired mix using only integer arithmetic safe in JS.
+  let h = (col * 2246822519 + row * 2654435769) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/**
+ * Returns the deterministic world-unit height for the building at (col, row).
+ * Range: BUILDING_H_MIN .. BUILDING_H_MIN + (BUILDING_H_LEVELS-1)*BUILDING_H_STEP.
+ *
+ * @param col - Tile column index.
+ * @param row - Tile row index.
+ * @returns Building height in world units.
+ */
+export function buildingHeight(col: number, row: number): number {
+  return BUILDING_H_MIN + (tileHash(col, row) % BUILDING_H_LEVELS) * BUILDING_H_STEP;
+}
 
 /**
  * Converts a tile grid coordinate to a world-space position.
@@ -40,7 +75,7 @@ export function tileToWorld(
 }
 
 /**
- * Checks whether a world-space position collides with a wall.
+ * Checks whether a world-space position collides with a wall tile.
  *
  * @param wx    - World X coordinate.
  * @param wz    - World Z coordinate.

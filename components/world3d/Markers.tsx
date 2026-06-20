@@ -1,14 +1,15 @@
 "use client";
 
 /**
- * Markers — 3D representations of objective, entities, and NPCs.
+ * Markers — 3D representations of the objective, entities, and NPCs.
  *
- * - Objective: glowing sphere in palette.objective color.
- * - Entities: small cylinders in palette.entity color.
- * - NPCs: taller cylinders in palette.npc color with floating name labels
- *   and pointer-cursor interaction; click fires `onTalk(npc)`.
+ * Changes from the old flat-cylinder design:
+ *  - Objective: emissive glowing cone+cylinder beacon with a pointLight halo.
+ *  - Entities: small box "crates" (palette.entity) with castShadow.
+ *  - NPCs: capsule body + sphere head figure (palette.npc) with floating name
+ *    label (drei Html), click handler, and pointer-cursor interaction.
  *
- * Proximity-based auto-talk is handled in Player.tsx via the shared posRef.
+ * Proximity auto-talk is unchanged and remains in Player.tsx via posRef.
  */
 
 import { Html } from "@react-three/drei";
@@ -16,23 +17,42 @@ import { useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import type { Mesh } from "three";
 import type { World, NPC } from "@/lib/contracts";
-import { tileToWorld, WALL_H } from "./grid3d";
+import { tileToWorld } from "./grid3d";
 
+/** Props for the Markers component. */
 interface MarkersProps {
-  /** The world whose objective, entities, and NPCs are rendered. */
+  /** World whose objective, entities, and NPCs are rendered. */
   world: World;
   /** Called when the player clicks an NPC mesh. */
   onTalk: (npc: NPC) => void;
 }
 
-/** NPC cylinder dimensions. */
-const NPC_RADIUS = 0.22;
-const NPC_HEIGHT = WALL_H * 0.85;
+// ── NPC dimensions ────────────────────────────────────────────────────────────
 
-/** Entity cylinder dimensions. */
-const ENTITY_RADIUS = 0.18;
-const ENTITY_HEIGHT = 0.4;
+/** Capsule body radius (world units). */
+const NPC_BODY_RADIUS = 0.18;
+/** Capsule body height excluding the hemisphere caps (world units). */
+const NPC_BODY_LENGTH = 0.55;
+/** Head sphere radius (world units). */
+const NPC_HEAD_RADIUS = 0.14;
+/** Y position of the group origin (feet on floor). */
+const NPC_FEET_Y = NPC_BODY_RADIUS + NPC_BODY_LENGTH / 2;
+/** Total figure height for label positioning. */
+const NPC_TOTAL_H = NPC_BODY_RADIUS * 2 + NPC_BODY_LENGTH + NPC_HEAD_RADIUS * 2;
 
+// ── Entity (crate) dimensions ──────────────────────────────────────────────────
+
+const CRATE_SIZE = 0.38;
+
+// ── Objective beacon dimensions ────────────────────────────────────────────────
+
+const BEACON_RADIUS_BASE = 0.12;
+const BEACON_RADIUS_TOP = 0;
+const BEACON_HEIGHT = 0.8;
+const BEACON_CONE_RADIUS = 0.22;
+const BEACON_CONE_HEIGHT = 0.32;
+
+/** Props for the NpcMesh sub-component. */
 interface NpcMeshProps {
   npc: NPC;
   color: string;
@@ -40,14 +60,14 @@ interface NpcMeshProps {
 }
 
 /**
- * Renders one NPC as a cylinder with a floating name label above it.
+ * Renders one NPC as a capsule body + sphere head figure with a floating name label.
  *
- * @param npc    - NPC definition (id, name, x, y, etc.).
- * @param color  - Hex color for the cylinder body.
- * @param onTalk - Called when the user clicks this NPC.
+ * @param npc    - NPC definition (id, name, x, y).
+ * @param color  - Hex colour string for the figure.
+ * @param onTalk - Fired when the user clicks this NPC.
  */
 function NpcMesh({ npc, color, onTalk }: NpcMeshProps) {
-  const meshRef = useRef<Mesh>(null);
+  const bodyRef = useRef<Mesh>(null);
   const [wx, , wz] = tileToWorld(npc.x, npc.y, 0);
 
   const handleClick = (e: ThreeEvent<MouseEvent>): void => {
@@ -60,28 +80,40 @@ function NpcMesh({ npc, color, onTalk }: NpcMeshProps) {
   };
 
   return (
-    <group position={[wx, NPC_HEIGHT / 2, wz]}>
+    <group position={[wx, 0, wz]}>
+      {/* Capsule body — clickable */}
       <mesh
-        ref={meshRef}
+        ref={bodyRef}
+        position={[0, NPC_FEET_Y, 0]}
         onClick={handleClick}
         onPointerOver={() => setCursor(true)}
         onPointerOut={() => setCursor(false)}
         castShadow
       >
-        <cylinderGeometry args={[NPC_RADIUS, NPC_RADIUS, NPC_HEIGHT, 12]} />
-        <meshStandardMaterial color={color} roughness={0.6} />
+        {/* capsuleGeometry: radius, length (shaft only), capSegments, radialSegments */}
+        <capsuleGeometry args={[NPC_BODY_RADIUS, NPC_BODY_LENGTH, 6, 10]} />
+        <meshStandardMaterial color={color} roughness={0.65} metalness={0.05} />
       </mesh>
 
-      {/* Floating name label */}
+      {/* Head sphere */}
+      <mesh
+        position={[0, NPC_FEET_Y + NPC_BODY_LENGTH / 2 + NPC_BODY_RADIUS + NPC_HEAD_RADIUS, 0]}
+        castShadow
+      >
+        <sphereGeometry args={[NPC_HEAD_RADIUS, 10, 8]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+
+      {/* Floating name label — always faces camera via Html distanceFactor. */}
       <Html
-        position={[0, NPC_HEIGHT / 2 + 0.25, 0]}
+        position={[0, NPC_TOTAL_H + 0.18, 0]}
         center
         distanceFactor={6}
         style={{ pointerEvents: "none" }}
       >
         <span
           style={{
-            background: "rgba(0,0,0,0.55)",
+            background: "rgba(0,0,0,0.6)",
             color: "#fff",
             fontSize: "11px",
             padding: "1px 5px",
@@ -97,10 +129,10 @@ function NpcMesh({ npc, color, onTalk }: NpcMeshProps) {
 }
 
 /**
- * Renders all world markers: objective sphere, entity cylinders, and NPC meshes.
+ * Renders all world markers: glowing objective beacon, entity crates, and NPC figures.
  *
  * @param world  - World definition (objective, entities, npcs, palette).
- * @param onTalk - Called when the user clicks an NPC.
+ * @param onTalk - Fired when the user clicks an NPC.
  */
 export default function Markers({ world, onTalk }: MarkersProps) {
   const { objective, entities, npcs, palette } = world;
@@ -108,29 +140,65 @@ export default function Markers({ world, onTalk }: MarkersProps) {
 
   return (
     <group>
-      {/* Objective — glowing sphere */}
-      <mesh position={[ox, 0.3, oz]} castShadow>
-        <sphereGeometry args={[0.3, 16, 16]} />
-        <meshStandardMaterial
-          color={palette.objective}
-          emissive={palette.objective}
-          emissiveIntensity={0.4}
-          roughness={0.3}
-        />
-      </mesh>
+      {/* ── Objective beacon ──────────────────────────────────────────────── */}
+      <group position={[ox, 0, oz]}>
+        {/* Cylinder pillar */}
+        <mesh position={[0, BEACON_HEIGHT / 2, 0]} castShadow>
+          <cylinderGeometry
+            args={[BEACON_RADIUS_TOP, BEACON_RADIUS_BASE, BEACON_HEIGHT, 10]}
+          />
+          <meshStandardMaterial
+            color={palette.objective}
+            emissive={palette.objective}
+            emissiveIntensity={1.5}
+            roughness={0.2}
+            metalness={0.3}
+          />
+        </mesh>
 
-      {/* Static entities */}
+        {/* Cone tip on top */}
+        <mesh position={[0, BEACON_HEIGHT + BEACON_CONE_HEIGHT / 2, 0]} castShadow>
+          <coneGeometry args={[BEACON_CONE_RADIUS, BEACON_CONE_HEIGHT, 10]} />
+          <meshStandardMaterial
+            color={palette.objective}
+            emissive={palette.objective}
+            emissiveIntensity={2.0}
+            roughness={0.1}
+            metalness={0.4}
+          />
+        </mesh>
+
+        {/* Halo point light so the beacon illuminates nearby ground. */}
+        <pointLight
+          position={[0, BEACON_HEIGHT * 0.7, 0]}
+          color={palette.objective}
+          intensity={1.2}
+          distance={4}
+          decay={2}
+        />
+      </group>
+
+      {/* ── Static entity crates ──────────────────────────────────────────── */}
       {entities.map((entity) => {
         const [ex, , ez] = tileToWorld(entity.x, entity.y, 0);
         return (
-          <mesh key={entity.id} position={[ex, ENTITY_HEIGHT / 2, ez]} castShadow>
-            <cylinderGeometry args={[ENTITY_RADIUS, ENTITY_RADIUS, ENTITY_HEIGHT, 8]} />
-            <meshStandardMaterial color={palette.entity} roughness={0.8} />
+          <mesh
+            key={entity.id}
+            position={[ex, CRATE_SIZE / 2, ez]}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[CRATE_SIZE, CRATE_SIZE, CRATE_SIZE]} />
+            <meshStandardMaterial
+              color={palette.entity}
+              roughness={0.9}
+              metalness={0.05}
+            />
           </mesh>
         );
       })}
 
-      {/* NPC meshes with click handler + name label */}
+      {/* ── NPC figures ───────────────────────────────────────────────────── */}
       {npcs.map((npc) => (
         <NpcMesh key={npc.id} npc={npc} color={palette.npc} onTalk={onTalk} />
       ))}

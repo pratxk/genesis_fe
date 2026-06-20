@@ -1,18 +1,20 @@
 "use client";
 
 /**
- * Player — the player mesh, WASD movement, tile collision, and NPC proximity.
+ * Player — the player capsule, WASD movement, tile collision, and NPC proximity.
  *
- * - Starts at `world.spawn` and moves at MOVE_SPEED u/s on X/Z.
- * - Movement is camera-relative: forward (W) = the camera's look direction
- *   projected on the XZ plane. `camDirRef` (written by CameraRig each frame)
- *   carries the normalised XZ forward vector so that the direction is always
- *   in sync with PointerLockControls look direction.
- * - Collision: candidate position is rejected per-axis to allow wall-sliding.
- * - Win: when the player enters the objective tile, `onWin()` is called once.
- * - NPC proximity: when the player moves within NPC_PROXIMITY of an NPC,
- *   `onTalk(npc)` fires once per approach (resets when the player leaves).
- * - Exposes `posRef` (world-space X/Z) for the CameraRig to follow.
+ * Changes from the old cylinder design:
+ *  - Geometry: capsuleGeometry instead of cylinderGeometry for a rounder look.
+ *  - castShadow enabled.
+ *  - Movement, collision, win-check, and NPC proximity logic unchanged.
+ *
+ * Movement is camera-relative: forward (W) = the camera's look direction
+ * projected on the XZ plane. `camDirRef` (written by CameraRig each frame)
+ * carries the normalised XZ forward vector.
+ *
+ * Collision: candidate position is rejected per-axis to allow wall-sliding.
+ * Win: when the player enters the objective tile, `onWin()` is called once.
+ * NPC proximity: fires `onTalk(npc)` once per approach, resets when leaving.
  */
 
 import { useRef, type MutableRefObject } from "react";
@@ -23,11 +25,16 @@ import type { World, NPC } from "@/lib/contracts";
 import { tileToWorld, MOVE_SPEED, NPC_PROXIMITY, isWall } from "./grid3d";
 import { useKeyboard } from "./useKeyboard";
 
-/** Player cylinder dimensions. */
+/** Capsule radius (world units). */
 const PLAYER_RADIUS = 0.2;
-const PLAYER_HEIGHT = 0.7;
 
-/** Props for Player. */
+/** Capsule shaft length between the two hemisphere caps (world units). */
+const PLAYER_LENGTH = 0.4;
+
+/** Total height from floor to top of capsule. */
+const PLAYER_TOTAL_H = PLAYER_RADIUS * 2 + PLAYER_LENGTH;
+
+/** Props for the Player component. */
 interface PlayerProps {
   /** The world for spawn, tiles, objective, and NPCs. */
   world: World;
@@ -42,15 +49,14 @@ interface PlayerProps {
   posRef: MutableRefObject<THREE.Vector3>;
   /**
    * Camera forward direction on the XZ plane (normalised, length ≈ 1).
-   * Written by CameraRig each frame from camera.getWorldDirection().
-   * Forward (W) moves along this vector; right (D) moves perpendicular to it.
+   * Written by CameraRig each frame. Forward (W) moves along this vector.
    */
   camDirRef: MutableRefObject<THREE.Vector3>;
 }
 
-/** Scratch vectors reused each frame to avoid per-frame allocations. */
+/** Scratch vectors — reused each frame to avoid per-frame allocations. */
 const _right = new THREE.Vector3();
-const _up    = new THREE.Vector3(0, 1, 0);
+const _up = new THREE.Vector3(0, 1, 0);
 
 /**
  * Renders the player capsule and drives camera-relative movement via useFrame.
@@ -59,14 +65,14 @@ const _up    = new THREE.Vector3(0, 1, 0);
  * @param onWin     - Win callback (fires once on objective reach).
  * @param onTalk    - NPC approach callback.
  * @param posRef    - Shared ref for CameraRig to read player position.
- * @param camDirRef - Shared ref for camera forward direction (camera-relative movement).
+ * @param camDirRef - Shared ref for camera forward direction.
  */
 export default function Player({ world, onWin, onTalk, posRef, camDirRef }: PlayerProps) {
   const keys = useKeyboard();
   const meshRef = useRef<Mesh>(null);
 
   const [sx, , sz] = tileToWorld(world.spawn.x, world.spawn.y, 0);
-  const pos = useRef(new THREE.Vector3(sx, PLAYER_HEIGHT / 2, sz));
+  const pos = useRef(new THREE.Vector3(sx, PLAYER_TOTAL_H / 2, sz));
 
   const hasWon = useRef(false);
 
@@ -77,7 +83,7 @@ export default function Player({ world, onWin, onTalk, posRef, camDirRef }: Play
     const k = keys.current;
     const speed = MOVE_SPEED * delta;
 
-    // Camera forward on XZ (set by CameraRig); right = forward × world-up cross.
+    // Camera forward on XZ; right = forward × world-up cross product.
     const fwd = camDirRef.current;
     _right.crossVectors(fwd, _up).normalize();
 
@@ -93,23 +99,21 @@ export default function Player({ world, onWin, onTalk, posRef, camDirRef }: Play
     x += dx;
     z += dz;
 
-    // Collision check — reject each axis independently to allow wall-sliding.
+    // Per-axis collision — allows wall-sliding.
     const newX = isWall(x, pos.current.z, world.tiles) ? pos.current.x : x;
     const newZ = isWall(newX, z, world.tiles) ? pos.current.z : z;
 
     pos.current.set(newX, pos.current.y, newZ);
 
-    // Sync the shared ref so CameraRig can read it.
-    if (posRef.current) {
-      posRef.current.copy(pos.current);
-    }
+    // Sync shared ref so CameraRig can follow.
+    posRef.current.copy(pos.current);
 
-    // Sync mesh position.
+    // Sync mesh.
     if (meshRef.current) {
       meshRef.current.position.copy(pos.current);
     }
 
-    // Win check (once).
+    // Win check (fires once).
     if (!hasWon.current) {
       const tileX = Math.floor(newX);
       const tileZ = Math.floor(newZ);
@@ -119,7 +123,7 @@ export default function Player({ world, onWin, onTalk, posRef, camDirRef }: Play
       }
     }
 
-    // NPC proximity — fire onTalk once per approach; reset when far.
+    // NPC proximity — fire onTalk once per approach; reset when player leaves.
     for (const npc of world.npcs) {
       const [nx, , nz] = tileToWorld(npc.x, npc.y, 0);
       const ddx = newX - nx;
@@ -138,8 +142,13 @@ export default function Player({ world, onWin, onTalk, posRef, camDirRef }: Play
 
   return (
     <mesh ref={meshRef} position={pos.current} castShadow>
-      <cylinderGeometry args={[PLAYER_RADIUS, PLAYER_RADIUS, PLAYER_HEIGHT, 12]} />
-      <meshStandardMaterial color={world.palette.player} roughness={0.5} />
+      {/* capsuleGeometry: radius, length (shaft), capSegments, radialSegments */}
+      <capsuleGeometry args={[PLAYER_RADIUS, PLAYER_LENGTH, 6, 12]} />
+      <meshStandardMaterial
+        color={world.palette.player}
+        roughness={0.5}
+        metalness={0.1}
+      />
     </mesh>
   );
 }

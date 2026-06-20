@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * World3DScene — the top-level R3F Canvas host for the 3D world.
+ * World3DScene — the top-level R3F Canvas host for the stylized 3D town.
  *
- * This component owns:
- *  - The <Canvas> with shadow rendering enabled.
- *  - Lights (ambient, hemisphere, directional, point) + fog via Lights.
- *  - Floor, Walls, Markers, Player, and CameraRig sub-components.
- *  - Texture loading (sequential, non-blocking via useEffect).
- *  - Shared refs:
- *      `playerPosRef` — Player writes; CameraRig reads (for follow-cam).
- *      `camDirRef`    — CameraRig writes; Player reads (camera-relative movement).
+ * Orchestrates:
+ *  - Canvas with shadows + ACESFilmic tone mapping for a bright, film-like look.
+ *  - Lights (hemisphere + directional sun + procedural Sky) via Lights.tsx.
+ *  - Ground (crisp floor plane, no blurry stretched texture) via Ground.tsx.
+ *  - Buildings (instanced varied-height buildings + roofs) via Buildings.tsx.
+ *  - Markers (beacon, crates, NPC figures) via Markers.tsx.
+ *  - Player (capsule) + CameraRig (FP / raised TP) via their respective files.
+ *  - Texture loading is retained but textures are no longer the primary look.
  *
  * Must remain `"use client"` and must ONLY be imported via next/dynamic
  * with `{ ssr: false }` — three.js requires browser globals.
@@ -22,8 +22,8 @@ import * as THREE from "three";
 import type { World, NPC } from "@/lib/contracts";
 import { tileToWorld } from "./grid3d";
 import { loadWorldTextures, type WorldTextures } from "./textures3d";
-import Floor from "./Floor";
-import Walls from "./Walls";
+import Ground from "./Ground";
+import Buildings from "./Buildings";
 import Markers from "./Markers";
 import Player from "./Player";
 import CameraRig from "./CameraRig";
@@ -42,7 +42,7 @@ interface World3DSceneProps {
 }
 
 /**
- * Renders the complete 3D game scene inside an R3F Canvas.
+ * Renders the complete 3D town scene inside an R3F Canvas.
  *
  * @param world  - The world to render.
  * @param onTalk - NPC interaction callback.
@@ -60,14 +60,13 @@ export default function World3DScene({
   // Player writes position here; CameraRig reads it for follow-cam.
   const playerPosRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
-  // CameraRig writes camera forward direction (XZ, normalised) here;
-  // Player reads it for camera-relative WASD movement.
+  // CameraRig writes camera forward (XZ, normalised); Player reads for WASD.
   const camDirRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, -1));
 
   // Initial camera position above the spawn tile.
   const [spawnX, , spawnZ] = tileToWorld(world.spawn.x, world.spawn.y, 0);
 
-  // Load textures sequentially after mount — never blocks initial render.
+  // Load textures after mount — non-blocking, used as optional overlays.
   useEffect(() => {
     void loadWorldTextures(world.assets).then(setTextures);
   }, [world.assets]);
@@ -75,23 +74,30 @@ export default function World3DScene({
   return (
     <Canvas
       shadows
+      gl={{
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.1,
+        antialias: true,
+      }}
       camera={{
         position: [spawnX, 4, spawnZ + 6],
         fov: 65,
         near: 0.1,
-        far: 200,
+        far: 300,
       }}
       style={{ width: "100%", height: "100%" }}
     >
-      {/* Atmosphere: background, fog, and full light rig */}
+      {/* Atmosphere: Sky, fog, and full light rig */}
       <Lights world={world} />
 
-      {/* World geometry */}
-      <Floor world={world} texture={textures.floor} />
-      <Walls world={world} texture={textures.wall} />
+      {/* World geometry: ground plane + instanced buildings */}
+      <Ground world={world} texture={textures.floor} />
+      <Buildings world={world} />
+
+      {/* Markers: objective beacon, entity crates, NPC figures */}
       <Markers world={world} onTalk={onTalk} />
 
-      {/* Player + camera — camDirRef bridges camera-relative movement */}
+      {/* Player capsule + camera — camDirRef bridges camera-relative movement */}
       <Player
         world={world}
         onWin={onWin}
