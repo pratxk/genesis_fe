@@ -38,7 +38,7 @@ type PLCRef = ElementRef<typeof PointerLockControls>;
  * Third-person camera offset relative to the player (behind and above).
  * Raised from (0,5,8) to (0,7,10) so the full town skyline is visible.
  */
-const TP_OFFSET = new THREE.Vector3(0, 7, 10);
+const TP_OFFSET = new THREE.Vector3(0, 5, 9);
 
 /** Lerp factor for third-person camera smoothing (per frame, 60 fps target). */
 const TP_LERP = 0.08;

@@ -64,18 +64,18 @@ export default function Lights({ world }: LightsProps) {
         mieDirectionalG={0.8}
       />
 
-      {/* Gentle ambient fill — keeps shadowed faces readable. */}
-      <ambientLight intensity={0.5} color="#dce8ff" />
+      {/* Ambient fill — bright enough that back-lit / shadowed faces stay readable. */}
+      <ambientLight intensity={0.9} color="#dce8ff" />
 
       {/* Sky/ground hemisphere for colour-correct indirect bounce. */}
       <hemisphereLight
-        args={["#bcd4ff", "#b9a07a", 0.7]}
+        args={["#bcd4ff", "#caa97a", 1.1]}
       />
 
       {/* Main directional "sun" with a tuned shadow camera. */}
       <directionalLight
         position={SUN_POSITION}
-        intensity={1.6}
+        intensity={2.2}
         color="#fff8e8"
         castShadow
         shadow-mapSize={[2048, 2048]}

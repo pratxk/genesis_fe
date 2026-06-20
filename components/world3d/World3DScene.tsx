@@ -76,7 +76,7 @@ export default function World3DScene({
       shadows
       gl={{
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.1,
+        toneMappingExposure: 1.25,
         antialias: true,
       }}
       camera={{

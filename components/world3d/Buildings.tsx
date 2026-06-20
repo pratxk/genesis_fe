@@ -29,13 +29,10 @@ const ROOF_OVERHANG = 0.06;
 /** Roof slab thickness in world units. */
 const ROOF_THICKNESS = 0.1;
 
-/** Warm terracotta/dark-brown roof base colour (HSL). */
-const ROOF_BASE_H = 18;
-const ROOF_BASE_S = 55;
-const ROOF_BASE_L = 28;
-
-/** Body colour brightness variance (±fraction of luminance). */
-const BODY_L_VARIANCE = 0.12;
+/** Warm terracotta roof base colour (HSL) — bright red-orange so rooftops read from above. */
+const ROOF_BASE_H = 16;
+const ROOF_BASE_S = 62;
+const ROOF_BASE_L = 46;
 
 /** Scratch objects reused across the loop — never allocated inside the loop. */
 const _mat4 = new THREE.Matrix4();
@@ -118,13 +115,14 @@ export default function Buildings({ world }: BuildingsProps) {
     buildings.forEach(({ wx, wz, col, row, h }, i) => {
       const hash = tileHash(col, row);
 
-      // Per-building body colour: slight hue shift ±5° + brightness ±12%.
+      // Per-building body colour: keep the theme hue but force a LIT, plaster-like
+      // luminance so buildings read clearly even when palette.wall is very dark.
       const hueShift = ((hash % 11) - 5) / 360;
-      const lShift = (((hash >> 4) % 25) / 100 - BODY_L_VARIANCE / 2);
+      const lShift = ((hash >> 4) % 20) / 100; // 0..0.19 per-building variation
       _bodyColor.setHSL(
         (baseHsl.h + hueShift + 1) % 1,
-        Math.min(1, baseHsl.s),
-        Math.max(0.05, Math.min(0.95, baseHsl.l + lShift)),
+        0.28, // muted, stone/plaster
+        0.52 + lShift, // lit range ~0.52..0.71 (independent of dark theme palette)
       );
 
       // Per-building roof colour: warm brown with slight lightness variation.
@@ -173,11 +171,12 @@ export default function Buildings({ world }: BuildingsProps) {
       >
         {/* Unit box — scaled per-instance via matrix */}
         <boxGeometry args={[1, 1, 1]} />
+        {/* NO vertexColors: instanceColor (setColorAt) applies automatically. Enabling
+            vertexColors would make Three read a missing geometry color attr -> black. */}
         <meshStandardMaterial
-          color={world.palette.wall}
+          color="#ffffff"
           roughness={0.85}
           metalness={0.05}
-          vertexColors
         />
       </instancedMesh>
 
@@ -189,11 +188,7 @@ export default function Buildings({ world }: BuildingsProps) {
         receiveShadow
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial
-          roughness={0.9}
-          metalness={0}
-          vertexColors
-        />
+        <meshStandardMaterial color="#ffffff" roughness={0.9} metalness={0} />
       </instancedMesh>
     </>
   );
