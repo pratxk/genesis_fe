@@ -4,10 +4,10 @@
  * Home page — root entry point for the Genesis app.
  *
  * Orchestrates: backend health check, world generation via ThemeInput,
- * game rendering via GameCanvas, and NPC dialogue via DialogueOverlay.
+ * 3D game rendering via World3DScene (R3F), and NPC dialogue via DialogueOverlay.
  *
- * GameCanvas is loaded dynamically (ssr: false) because Phaser depends on
- * browser globals that are not available during server-side rendering.
+ * World3DScene is loaded dynamically (ssr: false) because three.js / R3F
+ * depend on browser globals unavailable during server-side rendering.
  */
 
 import { useEffect, useState } from "react";
@@ -17,9 +17,17 @@ import type { World, NPC } from "@/lib/contracts";
 import dynamic from "next/dynamic";
 import ThemeInput from "@/components/theme-input/ThemeInput";
 import DialogueOverlay from "@/components/world/DialogueOverlay";
+import CameraToggle from "@/components/world/CameraToggle";
 
-// Phaser depends on `window` — never render on the server.
-const GameCanvas = dynamic(() => import("@/components/world/GameCanvas"), { ssr: false });
+// three.js / R3F depend on `window` — never render on the server.
+const World3DScene = dynamic(
+  () => import("@/components/world3d/World3DScene"),
+  { ssr: false },
+);
+
+/** Canvas dimensions: 800 × 540 px, responsive max-width. */
+const CANVAS_W = 800;
+const CANVAS_H = 540;
 
 /**
  * The Genesis home page.
@@ -28,15 +36,16 @@ const GameCanvas = dynamic(() => import("@/components/world/GameCanvas"), { ssr:
  *  - idle (no world): show ThemeInput.
  *  - loading: show spinner text.
  *  - error: show error banner with retry button.
- *  - world ready: show HUD + GameCanvas + (optional) DialogueOverlay.
+ *  - world ready: show HUD + World3DScene + (optional) DialogueOverlay.
  */
 export default function Home() {
   const [healthStatus, setHealthStatus] = useState<"checking" | "ok" | "down">("checking");
-  const [theme, setTheme]   = useState("");
-  const [world, setWorld]   = useState<World | null>(null);
+  const [world, setWorld]     = useState<World | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError]   = useState<string | null>(null);
-  const [activeNpc, setActiveNpc] = useState<NPC | null>(null);
+  const [error, setError]     = useState<string | null>(null);
+  const [activeNpc, setActiveNpc]   = useState<NPC | null>(null);
+  const [cameraMode, setCameraMode] = useState<"first" | "third">("third");
+  const [won, setWon]               = useState(false);
 
   // Probe the backend once on mount to update the health indicator.
   useEffect(() => {
@@ -47,15 +56,16 @@ export default function Home() {
 
   /**
    * Generates a new world from the user-supplied theme.
-   * Resets error/world state before the request.
+   * Resets error/world/win state before the request.
    *
    * @param inputTheme - The theme string submitted by ThemeInput.
    */
   const handleGenerate = async (inputTheme: string): Promise<void> => {
-    setTheme(inputTheme);
     setLoading(true);
     setError(null);
     setWorld(null);
+    setWon(false);
+    setActiveNpc(null);
 
     try {
       const w = await createWorld(inputTheme);
@@ -70,10 +80,15 @@ export default function Home() {
   /** Resets all world state so the user can enter a new theme. */
   const handleNewWorld = (): void => {
     setWorld(null);
-    setTheme("");
     setError(null);
     setActiveNpc(null);
+    setWon(false);
+    setCameraMode("third");
   };
+
+  /** Toggles between first-person and third-person camera modes. */
+  const handleCameraToggle = (): void =>
+    setCameraMode((m) => (m === "first" ? "third" : "first"));
 
   const healthColor =
     healthStatus === "ok"   ? "text-green-400" :
@@ -127,10 +142,40 @@ export default function Home() {
             </button>
           </div>
 
-          <GameCanvas world={world} onTalk={setActiveNpc} />
+          {/* 3D canvas container with camera toggle overlay */}
+          <div
+            className="relative overflow-hidden rounded-lg border border-gray-700"
+            style={{ width: CANVAS_W, height: CANVAS_H, maxWidth: "100%" }}
+          >
+            <World3DScene
+              world={world}
+              onTalk={setActiveNpc}
+              mode={cameraMode}
+              onWin={() => setWon(true)}
+            />
+
+            <CameraToggle mode={cameraMode} onToggle={handleCameraToggle} />
+
+            {/* Win banner — appears as a DOM overlay over the canvas */}
+            {won && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                <p className="text-2xl font-bold text-green-400">
+                  {world.objective.label}
+                </p>
+                <p className="mt-1 text-sm text-gray-300">Objective reached!</p>
+                <button
+                  onClick={handleNewWorld}
+                  className="mt-4 rounded-md border border-green-500 px-4 py-2 text-sm text-green-300 hover:bg-green-900/30"
+                >
+                  New World
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
+      {/* NPC dialogue overlay (P4 chat) — rendered above the 3D canvas */}
       <DialogueOverlay
         worldId={world?.id ?? ""}
         npc={activeNpc}
